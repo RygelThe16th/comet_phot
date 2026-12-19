@@ -685,6 +685,77 @@ def centre_on_peak(img: np.ndarray, x: float, y: float,
     return float(px), float(py)
 
 
+def _median_filter(a: np.ndarray, k: int) -> np.ndarray:
+    """k×k running median (k odd), edges padded: takes stars out, keeps a
+    coma or a trail wider than about k/2. Done in blocks of rows to keep the
+    memory small."""
+    h = k // 2
+    win = np.lib.stride_tricks.sliding_window_view(np.pad(a, h, mode="edge"), (k, k))
+    out = np.empty(a.shape)
+    step = max(1, 2_000_000 // max(1, a.shape[1] * k * k))   # rows per block
+    for r0 in range(0, a.shape[0], step):
+        blk = win[r0:r0 + step]
+        out[r0:r0 + step] = np.median(blk.reshape(blk.shape[0], blk.shape[1], k * k), axis=2)
+    return out
+
+
+def _connected(mask: np.ndarray, j: int, i: int) -> np.ndarray:
+    """The part of *mask* connected (4-neighbour) to pixel (j, i)."""
+    reg = np.zeros_like(mask)
+    if not mask[j, i]:
+        return reg
+    reg[j, i] = True
+    while True:
+        g = reg.copy()
+        g[1:] |= reg[:-1]; g[:-1] |= reg[1:]; g[:, 1:] |= reg[:, :-1]; g[:, :-1] |= reg[:, 1:]
+        g &= mask
+        if (g == reg).all():
+            return reg
+        reg = g
+
+
+def centre_on_light(img: np.ndarray, x: float, y: float, fwhm: float,
+                    radius: Optional[float] = None) -> tuple[float, float]:
+    """The centre of the comet's light near (x, y): the centroid of its
+    half-maximum region in the median-filtered image (stars taken out) — the
+    pixels connected to the peak and brighter than halfway between the sky
+    and the peak.
+
+    Stacked on the stars, a moving comet is a trail whose brightest point can
+    be anywhere along it; the half-maximum region spans the whole trail, so
+    its centroid is the middle, where the aperture holds all of it with the
+    smallest radius. For a round coma it is the brightest point. Gives (x, y)
+    back when the comet hardly stands above the sky or its region reaches
+    6 × radius (no comet, or a field too bright to tell)."""
+    r_c = radius or max(8 * fwhm, 20.0)
+    k = max(5, int(4 * fwhm) | 1)          # wide enough to take out bright stars
+    ny, nx = img.shape
+    half = int(math.ceil(6 * r_c))
+    x0, y0 = int(round(x)), int(round(y))
+    ys, ye = max(0, y0 - half), min(ny, y0 + half + 1)
+    xs, xe = max(0, x0 - half), min(nx, x0 + half + 1)
+    cut = img[ys:ye, xs:xe].astype(float)
+    if cut.size == 0:
+        return x, y
+    sm = _median_filter(cut, k)
+    yy, xx = np.mgrid[ys:ye, xs:xe].astype(float)
+    r = np.hypot(xx - x, yy - y)
+    ring = (r > 5 * r_c) & (r < 6 * r_c)
+    if ring.sum() < 20:
+        return float(x), float(y)
+    sky, sig, _n = _clipped_sky(sm[ring])
+    near = np.where(r <= r_c, sm, -np.inf)
+    j, i = np.unravel_index(int(np.argmax(near)), near.shape)
+    peak = sm[j, i]
+    if not peak - sky > 5 * max(sig, 1e-9):
+        return float(x), float(y)
+    reg = _connected(sm > sky + 0.5 * (peak - sky), j, i)
+    if (r[reg] > 5 * r_c).any():
+        return float(x), float(y)
+    w = (sm - sky) * reg
+    return float((w * xx).sum() / w.sum()), float((w * yy).sum() / w.sum())
+
+
 def _clipped_sky(values: np.ndarray, nsig: float = 3.0, iters: int = 5
                  ) -> tuple[float, float, int]:
     """Sky level and σ of sky pixels, stars clipped, and how many were kept.
@@ -745,6 +816,12 @@ class FieldStar:
     x: float
     y: float
     flux: float
+
+
+def _edge_share(inside_by: float, fwhm: float) -> float:
+    """Share of a Gaussian star's light inside a large circle when its centre
+    is *inside_by* px inside the edge (negative: outside)."""
+    return 0.5 * (1 + math.erf(inside_by / (fwhm / 2.3548) / math.sqrt(2)))
 
 
 def growth_curve(img: np.ndarray, x: float, y: float, radii: Sequence[float],
@@ -813,8 +890,11 @@ def growth_curve(img: np.ndarray, x: float, y: float, radii: Sequence[float],
         ap = r <= rad
         n_ap = int(ap.sum())
         raw = float(cut[ap].sum() - sky * n_ap)
-        inside = [s for s in field if math.hypot(s.x - x, s.y - y) <= rad]
-        sflux = float(sum(s.flux for s in inside))
+        # a star on the edge of the aperture has only part of its light in
+        # it: that part, for a Gaussian star cut by a (locally straight) edge
+        share = [(s, _edge_share(rad - math.hypot(s.x - x, s.y - y), fwhm)) for s in field]
+        inside = [s for s, f in share if f >= 0.5]
+        sflux = float(sum(s.flux * f for s, f in share))
         flux = raw - sflux
         # sky noise in the aperture + uncertainty of the sky level
         err = math.sqrt(n_ap * sky_sig ** 2 * (1 + n_ap / max(1, n_sky)))
@@ -1148,6 +1228,14 @@ def measure_green(img: np.ndarray, hdr: dict, channel: str, label: str, *,
     fwhm = estimate_fwhm(img, stars, sat)
     _log(on_log, f"Stars: {len(stars)} detected, FWHM {fwhm:.1f} px; clipped from "
                  + (f"{sat:.0f}" if math.isfinite(sat) else "— (no plateau found)"))
+    lx, ly = centre_on_light(img, cx, cy, fwhm)
+    if math.hypot(lx - cx, ly - cy) >= 1.0:
+        _log(on_log, f"Comet: centre of its light at pixel {lx + 1:.1f}, {ly + 1:.1f} "
+                     f"({math.hypot(lx - cx, ly - cy):.0f} px from the brightest point: "
+                     "a trailed or lopsided coma) — apertures centred there")
+        cx, cy = lx, ly
+        if wcs:
+            ra, dec = pixel_to_sky(cx + 1, cy + 1, hdr)
 
     # ── growth curve ──
     if radii_px:

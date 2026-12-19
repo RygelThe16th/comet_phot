@@ -463,3 +463,38 @@ def test_mid_exposure_single_frame_starts_at_date_obs():
     jd, how = comet.mid_exposure({"DATE-OBS": "2026-12-19T09:00:00", "EXPTIME": 30.0})
     assert jd == pytest.approx(start + 15 / 86400, abs=1e-7)
     assert comet.mid_exposure({})[0] is None
+
+
+@pytest.mark.parametrize("start", [-40, 40])
+def test_trailed_comet_centred_on_the_middle_of_its_trail(start):
+    img = _render(comet_trail=80.0)
+    x, y = comet.centre_on_light(img, COMET_XY[0] + start, COMET_XY[1], FWHM)
+    assert math.hypot(x - COMET_XY[0], y - COMET_XY[1]) < 3
+
+
+def test_round_comet_centre_on_light_stays_put():
+    img = _render()
+    x, y = comet.centre_on_light(img, COMET_XY[0] + 0.3, COMET_XY[1] - 0.2, FWHM)
+    assert math.hypot(x - COMET_XY[0], y - COMET_XY[1]) < 1
+
+
+def test_trailed_comet_measured_from_one_end(tmp_path):
+    p = _write_fits(tmp_path / "c.fit", _render(comet_trail=80.0))
+    ra, dec = comet.pixel_to_sky(COMET_XY[0] + 41, COMET_XY[1] + 1, WCS)
+    res = _measure(p, radec=(ra, dec))
+    assert abs(res.x - COMET_XY[0]) < 3
+    assert res.m1 == pytest.approx(COMET_V, abs=0.05)
+
+
+def test_star_on_the_aperture_edge_taken_out_by_its_share(tmp_path):
+    img = _render()
+    s = FWHM / 2.3548
+    yy, xx = np.mgrid[:SHAPE[0], :SHAPE[1]].astype(float)
+    sx, sy = COMET_XY[0] - 28.28, COMET_XY[1] + 28.28     # on the 40 px aperture edge
+    img += _flux(10.5) / (2 * math.pi * s * s) * np.exp(-((xx - sx) ** 2 + (yy - sy) ** 2) / (2 * s * s))
+    p = _write_fits(tmp_path / "c.fit", img)
+    ra, dec = comet.pixel_to_sky(COMET_XY[0] + 1, COMET_XY[1] + 1, WCS)
+    res = _measure(p, radec=(ra, dec))
+    mags = {round(g.radius_px): g.mag for g in res.growth}
+    assert abs(mags[40] - mags[30]) < 0.15 and abs(mags[50] - mags[40]) < 0.15
+    assert comet._edge_share(0, 3) == pytest.approx(0.5)
