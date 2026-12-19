@@ -66,6 +66,10 @@ A large, faint coma (29P, for example) is measured against a sky that must be ri
 python -m pytest -q tests
 ```
 
+## Acknowledgements
+
+The Seestar workflow (green-channel photometry, catalogue fallback from VizieR to AAVSO VSP) follows [star_var_script](https://github.com/jperret21/star_var_script) by Jules Perret and its fork [RygelThe16th/star_var_script](https://github.com/RygelThe16th/star_var_script).
+
 ## License
 
 GPL-3.0 — see [LICENSE](LICENSE). Siril and its Python module sirilpy are GPL-3.0 as well.

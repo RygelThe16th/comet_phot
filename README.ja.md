@@ -70,6 +70,10 @@ python comet_phot.py Stacked_comet.fit --name "C/2025 A6" --mag-guess 9
 python -m pytest -q tests
 ```
 
+## 謝辞
+
+Seestar 向けの処理の流れ（緑チャンネルでの測光、VizieR から AAVSO VSP へのカタログの切り替え）は、Jules Perret さんの [star_var_script](https://github.com/jperret21/star_var_script) と、その fork の [RygelThe16th/star_var_script](https://github.com/RygelThe16th/star_var_script) を参考にしています。
+
 ## ライセンス
 
 GPL-3.0 です。全文は [LICENSE](LICENSE) を見てください。Siril と、その Python モジュールの sirilpy も GPL-3.0 です。
