@@ -26,7 +26,7 @@ python comet_phot.py Stacked_comet.fit --name "C/2025 A6" --mag-guess 9
 
 ## オプション
 
-- **`--name`**：彗星の符号です。DATE-OBS + EXPTIME/2 の時刻の位置を JPL Horizons から取得します。ヘッダーに SITELAT/SITELONG があれば、観測地から見た位置を使います。
+- **`--name`**：彗星の符号です。露出の中間時刻の位置を JPL Horizons から取得します。中間時刻は、Seestar のスタックでは DATE-OBS − TOTALEXP/2（Seestar の DATE-OBS は撮影の終わりの時刻）、それ以外の画像では DATE-OBS + EXPTIME/2 です。ヘッダーに SITELAT/SITELONG があれば、観測地から見た位置を使います。
 - **`--radec RA DEC`**（度）または **`--xy X Y`**（Siril のステータスバーに出るピクセル座標。y は上から数える）：`--name` の代わりに位置を直接指定します。
 - **`--radii`**（ピクセル）または **`--radii-arcsec`**（秒角）：成長曲線を測るアパーチャーの半径です。初期値は 20″〜300″ です。
 - **`--sky-arcmin INNER OUTER`**：背景リングの内径と外径（分角）です。初期値では自動で決めます。リングより内側の半径だけを使います。

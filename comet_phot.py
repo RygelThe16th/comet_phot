@@ -521,17 +521,38 @@ def saturation_level(img: np.ndarray, hdr: dict,
     return math.inf
 
 
-def mid_exposure_jd(hdr: dict) -> Optional[float]:
-    """JD (UT) of DATE-OBS + EXPTIME/2. For a stack DATE-OBS is usually its
-    first frame and EXPTIME its total exposure, so this is approximate."""
+def _num(hdr: dict, *keys: str) -> float:
+    for k in keys:
+        try:
+            v = float(hdr.get(k) or 0)
+        except (TypeError, ValueError):
+            continue
+        if v > 0:
+            return v
+    return 0.0
+
+
+def mid_exposure(hdr: dict) -> tuple[Optional[float], str]:
+    """JD (UT) of the middle of the exposure, and how it was found.
+
+    A Seestar stack (STACKCNT and TOTALEXP in the header) has DATE-OBS = the
+    time the stack was written, i.e. the END of the run, and EXPTIME = one
+    frame. Its middle is taken as DATE-OBS − TOTALEXP/2: right when no frame
+    was dropped, otherwise somewhat too late. Any other image: DATE-OBS (its
+    start) + EXPTIME/2."""
     jd = dateobs_to_jd(str(hdr.get("DATE-OBS", "")))
     if jd is None:
-        return None
-    try:
-        exp = float(hdr.get("EXPTIME", hdr.get("EXPOSURE", 0)) or 0)
-    except (TypeError, ValueError):
-        exp = 0.0
-    return jd + exp / 2 / 86400
+        return None, ""
+    total = _num(hdr, "TOTALEXP")
+    if total and _num(hdr, "STACKCNT"):
+        return (jd - total / 2 / 86400,
+                "Seestar stack: DATE-OBS (end) − TOTALEXP/2, approximate if frames were dropped")
+    return jd + _num(hdr, "EXPTIME", "EXPOSURE") / 2 / 86400, "DATE-OBS + EXPTIME/2"
+
+
+def mid_exposure_jd(hdr: dict) -> Optional[float]:
+    """JD (UT) of the middle of the exposure: see mid_exposure."""
+    return mid_exposure(hdr)[0]
 
 
 def jd_to_ut(jd: float) -> _dt.datetime:
@@ -1017,6 +1038,7 @@ class CometResult:
     levelled: bool
     notes: list[str] = field(default_factory=list)
     img: Optional[np.ndarray] = field(default=None, repr=False)
+    jd_how: str = ""         # how the mid time was found
 
     @property
     def m1(self) -> Optional[float]:
@@ -1078,7 +1100,7 @@ def measure_green(img: np.ndarray, hdr: dict, channel: str, label: str, *,
     else:
         _log(on_log, "No WCS in the header: plate solve the image first "
                      "(Siril: Tools → Astrometry → Image Plate Solver, then save)")
-    jd = mid_exposure_jd(hdr)
+    jd, jd_how = mid_exposure(hdr)
     notes: list[str] = []
 
     # ── where the comet is ──
@@ -1296,7 +1318,7 @@ def measure_green(img: np.ndarray, hdr: dict, channel: str, label: str, *,
                      if g.flux > 0 else "field stars inside the aperture taken out")
     return CometResult(label, channel, jd, cx, cy, ra, dec, plate, fwhm, sat, sky,
                        growth, field_stars, comp_list, zp, zp_err, comp_source,
-                       best, levelled, notes, img)
+                       best, levelled, notes, img, jd_how)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1351,7 +1373,7 @@ def summary(res: CometResult, name: str = "comet") -> str:
         day = ut.day + (ut.hour + ut.minute / 60 + ut.second / 3600) / 24
         ut = ut.replace(microsecond=0) + _dt.timedelta(seconds=round(ut.microsecond / 1e6))
         L.append(f"Mid time   : {ut:%Y-%m-%d %H:%M:%S} UT  (JD {res.jd:.5f}, "
-                 f"{ut:%Y %m} {day:.3f}; DATE-OBS + EXPTIME/2, approximate for a stack)")
+                 f"{ut:%Y %m} {day:.3f}; {res.jd_how or 'DATE-OBS + EXPTIME/2'})")
     L.append(f"Comet      : pixel {res.x + 1:.1f}, {res.y + 1:.1f} (FITS)"
              + (f"  RA {res.ra:.5f} Dec {res.dec:+.5f}" if res.ra is not None else ""))
     L.append(f"FWHM stars : {res.fwhm:.1f} px"

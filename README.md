@@ -26,7 +26,7 @@ python comet_phot.py Stacked_comet.fit --name "C/2025 A6" --mag-guess 9
 
 ## Options
 
-- **`--name`** — the comet's designation. Its position comes from JPL Horizons at DATE-OBS + EXPTIME/2. The position is topocentric when the header has SITELAT/SITELONG.
+- **`--name`** — the comet's designation. Its position comes from JPL Horizons at the middle of the exposure: DATE-OBS − TOTALEXP/2 for a Seestar stack (its DATE-OBS is the end of the run), otherwise DATE-OBS + EXPTIME/2. The position is topocentric when the header has SITELAT/SITELONG.
 - **`--radec RA DEC`** (degrees) or **`--xy X Y`** (the pixel as Siril's status bar shows it, y counted from the top) — use these instead of `--name`.
 - **`--radii`** (px) or **`--radii-arcsec`** — the aperture radii of the growth curve. The default is 20″ to 300″.
 - **`--sky-arcmin INNER OUTER`** — the sky annulus in arcmin. By default it is placed automatically. Only the radii inside it are used.

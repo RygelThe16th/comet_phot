@@ -448,3 +448,18 @@ def test_automatic_annulus_beats_a_bowl(tmp_path):
 
 def test_distinct_radii():
     assert comet._distinct([100, 118.9, 118.9, 119.5, 136, 30]) == [30, 100, 118.9, 136]
+
+
+def test_mid_exposure_seestar_stack_ends_at_date_obs():
+    end = comet.dateobs_to_jd("2026-12-19T09:29:36")
+    jd, how = comet.mid_exposure({"DATE-OBS": "2026-12-19T09:29:36", "EXPTIME": 30.0,
+                                  "STACKCNT": 80, "TOTALEXP": 2400.0})
+    assert jd == pytest.approx(end - 1200 / 86400, abs=1e-7)
+    assert "Seestar" in how
+
+
+def test_mid_exposure_single_frame_starts_at_date_obs():
+    start = comet.dateobs_to_jd("2026-12-19T09:00:00")
+    jd, how = comet.mid_exposure({"DATE-OBS": "2026-12-19T09:00:00", "EXPTIME": 30.0})
+    assert jd == pytest.approx(start + 15 / 86400, abs=1e-7)
+    assert comet.mid_exposure({})[0] is None
