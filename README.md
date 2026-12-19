@@ -1,4 +1,6 @@
-# seestar_comet — comet total magnitude (m1) from one Seestar image
+# comet_phot — comet total magnitude (m1) from one Seestar image
+
+English | [日本語](README.ja.md)
 
 `comet_phot.py` is a single, self-contained script. It needs numpy and requests, plus matplotlib for the aperture picture. It measures the total magnitude of a comet on **one stacked, plate-solved image**: the Seestar's own `Stacked_*.fit`, or the G file from Siril's *Split Channels*.
 
@@ -11,6 +13,7 @@
    - **Comet designation** — used to find the comet with JPL Horizons when there is no selection, and as the name in the report.
    - **Rough comet magnitude** — comparison stars are taken within ±3 mag of it.
    - **Aperture radii in arcsec** — optional; leave blank for the default.
+   - **Sky annulus in arcmin** (inner, outer) — optional; leave blank to place it automatically.
 5. The result appears in Siril's log and in a message box. The chosen aperture (red), the sky annulus (cyan) and the comparison stars that were used (green) are drawn on the image. The files go to `comet_<image>/` in Siril's working directory.
 
 Arguments can also be passed with Siril's `pyscript` command, for example `pyscript comet_phot.py --no-dialog` with a selection drawn.
@@ -26,6 +29,7 @@ python comet_phot.py Stacked_comet.fit --name "C/2025 A6" --mag-guess 9
 - **`--name`** — the comet's designation. Its position comes from JPL Horizons at DATE-OBS + EXPTIME/2. The position is topocentric when the header has SITELAT/SITELONG.
 - **`--radec RA DEC`** (degrees) or **`--xy X Y`** (the pixel as Siril's status bar shows it, y counted from the top) — use these instead of `--name`.
 - **`--radii`** (px) or **`--radii-arcsec`** — the aperture radii of the growth curve. The default is 20″ to 300″.
+- **`--sky-arcmin INNER OUTER`** — the sky annulus in arcmin. By default it is placed automatically. Only the radii inside it are used.
 - **`--mag-guess`** — a rough comet magnitude. Comparison stars are taken within ±3 mag of it.
 - **`--saturation`** — the pixel value taken as clipped. By default it is found from the image.
 - **`--out`** — the output folder. The default is `comet_<image>/` next to the image (from Siril: in its working directory).
